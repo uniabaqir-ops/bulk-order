@@ -127,6 +127,14 @@ function saveOrder(inv){if(!cur.cust.trim()||!cur.lines.length){alertM('Add the 
  const i=DB.orders.findIndex(o=>o.id==cur.id);if(i<0)DB.orders.push(cur);else DB.orders[i]=cur;save();inv?go('inv',cur.id):go('orders')}
 function delOrder(id){confirmM('Delete this order?',()=>{const x=DB.orders.find(o=>o.id==id);DB.orders=DB.orders.filter(o=>o.id!=id);save();go('orders');
  if(x)undoBar('Order #'+x.no+' deleted',()=>{if(!DB.orders.some(o=>o.id==x.id))DB.orders.push(x);save();go('orders')})})}
+const IV=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+const rawNum=v=>String(v).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace('٫','.').replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1');
+const commas=v=>{const [i,d]=rawNum(v).split('.');return i.replace(/\B(?=(\d{3})+$)/g,',')+(d===undefined?'':'.'+d)};
+function numBox(e){if(e.dataset.num)return;const v=IV.get.call(e);e.type='text';e.inputMode='decimal';e.dataset.num=1;
+ Object.defineProperty(e,'value',{configurable:true,get(){return rawNum(IV.get.call(this))},set(x){IV.set.call(this,commas(x))}});IV.set.call(e,commas(v))}
+function plainBox(e){delete e.value;delete e.dataset.num;e.inputMode='text'}
+document.addEventListener('input',ev=>{const e=ev.target;if(!e.dataset||!e.dataset.num)return;const t=IV.get.call(e),n=rawNum(t.slice(0,e.selectionStart)).length,f=commas(t);IV.set.call(e,f);let i=0,c=0;while(i<f.length&&c<n){if(f[i]!=',')c++;i++}e.setSelectionRange(i,i)},true);
+new MutationObserver(()=>document.querySelectorAll('input[type=number]').forEach(numBox)).observe(document.documentElement,{childList:true,subtree:true});
 function undoBar(msg,back){document.querySelector('#un')?.remove();const d=document.createElement('div');d.id='un';d.className='noprint';
  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;z-index:8;background:#222;color:#fff;border-radius:8px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px';
  const t=document.createElement('span');t.textContent=msg;const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{d.remove();back()};d.append(t,b);document.body.appendChild(d);setTimeout(()=>d.remove(),15000)}
@@ -279,7 +287,7 @@ function drawPm(){const cols=[0,1,2,3,4].filter(i=>M2.col[i]);
   return rows.length?`<h3 class=ms>${esc(s)}</h3><table class="it mt"><tr><th>DISH${cols.map(i=>`<th class=r>${esc(TYPES[i]).toUpperCase()}`).join('')}</tr>${rows.map(r=>`<tr><td>${esc(r.n)}${r.u?` <small class=muted>(per ${r.u})</small>`:''}${r.v.map(x=>`<td class=r>${x==null?'—':fmt(x)}`).join('')}</tr>`).join('')}</table>`:''}).join('');
  $('#pm').innerHTML=`<div class=inv><div class=ih><img src="${LOGO}" height=84><div style="font-size:22px;font-weight:700">${esc(DB.set.name)}</div></div><hr class=red><div class=ih><div style="font-size:22px;font-weight:700;color:#c4000f">MENU</div><div class=muted>${dmy(today())}</div></div><small class=muted>Prices in toman</small>${bl||'<p class=muted>Nothing to show. Tick a price column and a section.</p>'}${M2.note?`<p class=muted><i>${esc(M2.note)}</i></p>`:''}</div>`}
 
-function modal(msg,o,cb){const d=$('#md'),i=$('#mi2');$('#mt').textContent=msg;i.style.display=o.p?'block':'none';i.value=o.p?(o.d||''):'';$('#mc').style.display=o.c?'':'none';d.style.display='flex';
+function modal(msg,o,cb){const d=$('#md'),i=$('#mi2');$('#mt').textContent=msg;i.style.display=o.p?'block':'none';plainBox(i);i.value=o.p?(o.d??''):'';if(o.p&&/^(Price|Correct amount)/.test(msg))numBox(i);$('#mc').style.display=o.c?'':'none';d.style.display='flex';
  const x=ok=>{d.style.display='none';if(ok&&cb)cb(o.p?i.value:true)};$('#mo').onclick=()=>x(1);$('#mc').onclick=()=>x(0);i.onkeydown=e=>{if(e.key=='Enter')x(1)};if(o.p)setTimeout(()=>i.focus(),50)}
 const alertM=m=>modal(m,{}),confirmM=(m,cb)=>modal(m,{c:1},cb),promptM=(m,d,cb)=>modal(m,{c:1,p:1,d},cb);
 function doPrint(){if(window.top!==window.self){alertM('Printing is blocked when the app is opened inside another app or preview. Open the file in Chrome or Edge (download it first), then tap Print again.');return}window.print()}
