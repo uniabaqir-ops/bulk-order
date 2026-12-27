@@ -271,16 +271,22 @@ function owe(){const M={};DB.orders.forEach(o=>{if(due(o)>0)M[o.cust]=(M[o.cust]
 const ordHtml=o=>o.lines.map(l=>`<div>${esc(l.n)} <span class=muted>${l.q} × ${fmt(l.p)}</span></div>`).join('')+(+o.dl?`<div>Delivery${o.dn?' – '+esc(o.dn):''} <span class=muted>${fmt(o.dl)}</span></div>`:'');
 const ordShort=o=>{const n=o.lines.map(l=>l.n);return n.slice(0,2).join(', ')+(n.length>2?` +${n.length-2} more`:'')};
 function ledger(){const L=DB.orders.filter(o=>o.cust==S.cust);if(!L.length){$('#sh').innerHTML='<div class="card muted">No orders for this customer.</div>';return}
- const E=[];L.forEach(o=>{E.push({d:o.date,t:'Order #'+o.no,h:ordHtml(o),b:tot(o),r:0,k:0});o.pays.forEach((p,i)=>E.push({d:p.d,t:(p.m||'Payment')+' · for '+ordShort(o)+(p.n?' · '+p.n:''),b:0,r:+p.a||0,k:1,id:o.id,i}))});
+ const E=[],gm={};LG=[];L.forEach(o=>{E.push({d:o.date,t:'Order #'+o.no,h:ordHtml(o),b:tot(o),r:0,k:0});o.pays.forEach(p=>{const key=p.d+'|'+(p.m||'')+'|'+(p.n||'');let g=gm[key];if(!g){g=gm[key]={d:p.d,t:(p.m?p.m+' payment':'Payment')+(p.n?' · '+p.n:''),b:0,r:0,k:1,gi:LG.length};LG.push([]);E.push(g)}g.r+=+p.a||0;LG[g.gi].push({id:o.id,p})})});
  E.sort((a,b)=>a.d.localeCompare(b.d)||a.k-b.k);
  let from='',to='9';if(S.per){const x=new Date(today());x.setUTCDate(1);if(S.per==2)x.setUTCMonth(x.getUTCMonth()-1);const m=x.toISOString().slice(0,7);from=m+'-00';to=m+'-99'}
  let bal=0,B=0,R=0,rows='',open=0;E.forEach(e=>{if(e.d>to)return;bal+=e.b-e.r;if(e.d<from){open=bal;return}B+=e.b;R+=e.r;
-  rows+=`<tr><td>${dmy(e.d)}<td>${e.h||esc(e.t)}${e.k?` <span class=noprint><button class=lk onclick="payEdit(${e.id},${e.i})">Edit</button> <button class=lk onclick="payDel(${e.id},${e.i})">✕</button></span>`:''}<td class=r>${e.b?fmt(e.b):''}<td class=r>${e.r?fmt(e.r):''}<td class=r>${fmt(bal)}</tr>`});
+  rows+=`<tr><td>${dmy(e.d)}<td>${e.h||esc(e.t)}${e.k?` <span class=noprint><button class=lk onclick="payEditG(${e.gi})">Edit</button> <button class=lk onclick="payDelG(${e.gi})">✕</button></span>`:''}<td class=r>${e.b?fmt(e.b):''}<td class=r>${e.r?fmt(e.r):''}<td class=r>${fmt(bal)}</tr>`});
  const box=(t,v)=>`<div style="flex:1;border:1px solid #ddd;border-radius:8px;padding:8px"><small class=muted>${t}</small><div style="font-size:17px;font-weight:700">${fmt(v)}</div></div>`;
  $('#sh').innerHTML=`<div class="inv w"><div class=ih><img src="${LOGO}" height=84><div style="font-size:22px;font-weight:700">${esc(DB.set.name)}</div></div><hr class=red>
  <div class=ih><div style="font-size:20px;font-weight:700;color:#c4000f">CUSTOMER LEDGER</div><div class=muted>${dmy(today())}</div></div><p style="font-weight:700">${esc(S.cust)}</p>
  <div style="display:flex;gap:8px;margin-bottom:10px">${box('Total billed',B)}${box('Total received',R)}${box('Balance due',bal)}</div>
  <table class="it st"><tr><th>DATE<th>DETAILS<th class=r>BILL<th class=r>RECEIVED<th class=r>BALANCE</tr>${from?`<tr><td><td>Balance brought forward<td><td><td class=r>${fmt(open)}</tr>`:''}${rows}</table><small class=muted>All amounts in toman</small>${bankBox()}</div>`}
+let LG=[];
+function payEditG(gi){const G=LG[gi],A=[];let k=0;const next=()=>{if(k==G.length){G.forEach((x,j)=>{x.p.a=A[j]});save();drawStm();return}
+ const x=G[k],o=DB.orders.find(y=>y.id==x.id),max=due(o)+(+x.p.a||0);
+ promptM((G.length>1?`Part ${k+1} of ${G.length} · for ${ordShort(o)}\n`:'')+'Correct amount (up to '+fmt(max)+')',x.p.a,v=>{const a=+v;if(!(a>0)||a>max){alertM('Enter an amount from 1 to '+fmt(max)+'.');return}A[k++]=a;next()})};next()}
+function payDelG(gi){const G=LG[gi],t=G.reduce((s,x)=>s+(+x.p.a||0),0);confirmM('Delete this payment of '+fmt(t)+(G.length>1?' (it covers '+G.length+' orders)':'')+'?',()=>{G.forEach(x=>{const o=DB.orders.find(y=>y.id==x.id);o.pays=o.pays.filter(q=>q!==x.p)});save();drawStm();
+ undoBar('Payment of '+fmt(t)+' deleted',()=>{G.forEach(x=>{const o=DB.orders.find(y=>y.id==x.id);if(o)o.pays.push(x.p)});save();if(view=='stm')drawStm();else render()})})}
 function payEdit(id,i){const o=DB.orders.find(o=>o.id==id),p=o.pays[i];promptM('Correct amount',p.a,v=>{const a=+v,max=due(o)+(+p.a||0);if(!(a>0)||a>max){alertM('Enter an amount from 1 to '+fmt(max)+'.');return}p.a=a;save();drawStm()})}
 function payDel(id,i){const o=DB.orders.find(o=>o.id==id);confirmM('Delete this payment of '+fmt(o.pays[i].a)+'?',()=>{const x=o.pays.splice(i,1)[0];save();drawStm();
  undoBar('Payment of '+fmt(x.a)+' deleted',()=>{const t=DB.orders.find(y=>y.id==id);if(!t){alertM('That order no longer exists.');return}t.pays.splice(i,0,x);save();if(view=='stm')drawStm();else render()})})}
